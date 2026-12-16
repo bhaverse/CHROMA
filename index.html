@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#000000">
-    <title>CHROMA — color memory</title>
+    <title>CHROMA</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
@@ -1379,22 +1379,6 @@ async function api(path, options = {}) { const response = await fetch(path, { cr
         document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('[data-mode]').forEach(item => { const chosen = item === button; item.classList.toggle('selected', chosen); item.setAttribute('aria-pressed', String(chosen)) }); if (button.dataset.mode === 'multiplayer') $('#multiplayerDialog').showModal(); else startGame('solo') }));
         document.querySelectorAll('[data-difficulty]').forEach(button => button.addEventListener('click', () => { difficulty = button.dataset.difficulty; document.querySelectorAll('[data-difficulty]').forEach(item => { const chosen = item === button; item.classList.toggle('selected', chosen); item.setAttribute('aria-pressed', String(chosen)) }); $('#modeNote').textContent = gameMode === 'multiplayer' ? 'Two players · pass and play' : 'Five colors · ' + durations[difficulty] / 1000 + ' seconds each' }));
         $('#canvas').addEventListener('click', event => { if (event.target.closest('#canvasBack')) backToMenu() }); $('#dailyBtn').onclick = () => startGame('solo', true); $('#lockBtn').onclick = lockColor; $('#nextBtn').onclick = advance; $('#handoffBtn').onclick = () => { currentPlayer = 2; beginPlayer() }; $('#handoffBack').onclick = backToMenu; $('#resultsBack').onclick = backToMenu; $('#againBtn').onclick = () => startGame(gameMode, dailyRun, challengeSeed, onlineRoomId); $('#shareBtn').onclick = async () => { const text = `CHROMA · ${$('#totalScore').textContent}`; try { await navigator.clipboard.writeText(text); toast('Score copied.') } catch { toast(text) } }; document.querySelectorAll('[data-account]').forEach(button => button.onclick = () => googleLogin()); $('#closeMultiplayer').onclick = () => $('#multiplayerDialog').close(); $('#createLinkBtn').onclick = createInvite; $('#passPlayBtn').onclick = () => { $('#multiplayerDialog').close(); startGame('multiplayer') }; document.addEventListener('keydown', event => { if (event.key === 'Enter' && phase === 'guess') lockColor() }); renderBadges(); initHalo(); initializeInvite();
-   <dialog id="authDialog" class="account-dialog">
-  <button type="button" class="dialog-close" id="closeAuthDialog" aria-label="Close">×</button>
-  <h2 id="authTitle">Sign in</h2>
-  <p>Saved locally in your browser for your daily streak and scores.</p>
-  <form id="authForm">
-    <input
-      type="text"
-      id="authUsername"
-      placeholder="Enter a nickname"
-      required
-      style="width:100%;padding:10px;margin:8px 0 14px;border:1px solid #444;background:#111;color:#fff;border-radius:3px"
-    />
-    <button type="submit" class="primary" style="width:100%">Continue</button>
-  </form>
-</dialog>
-
     </script>
 </body>
 
