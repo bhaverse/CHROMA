@@ -1,281 +1,435 @@
-
-const fs = require('node:fs');
-const http = require('node:http');
-const path = require('node:path');
-const crypto = require('node:crypto');
+require('dotenv').config();
 const express = require('express');
-const session = require('express-session');
-const passport = require('passport');
-const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
+const http = require('http');
 const { Server } = require('socket.io');
 const Database = require('better-sqlite3');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const path = require('path');
 
-const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
-const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
-const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
-const GOOGLE_ON = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'chroma.db');
-const SESSION_MS = 30 * 24 * 3600 * 1000, ROOM_MS = 7 * 24 * 3600 * 1000, MAX_ROOM_PLAYERS = 8;
-const DIFFS = ['easy', 'medium', 'hard'];
-
-let SECRET = process.env.SESSION_SECRET;
-if (!SECRET) {
-  if (IS_PROD) throw new Error('Set SESSION_SECRET before running in production.');
-  SECRET = crypto.randomBytes(32).toString('hex');
-  console.warn('SESSION_SECRET is not set: using a temporary one, so sign-ins reset on every restart.');
-}
-if (!GOOGLE_ON) console.warn('GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set: Google sign-in is disabled.');
-
-// ---------- database ----------
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.exec(`
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, picture TEXT,
-  streak_days INTEGER NOT NULL DEFAULT 0, streak_last_day TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS scores(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, kind TEXT NOT NULL,
-  difficulty TEXT NOT NULL, total REAL NOT NULL, rounds TEXT NOT NULL, day TEXT, created_at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS scores_by_user ON scores(user_id, created_at DESC);
-CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, seed TEXT NOT NULL, difficulty TEXT NOT NULL, owner_id TEXT NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS room_members(room_id TEXT NOT NULL, user_id TEXT NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY(room_id, user_id));
-CREATE TABLE IF NOT EXISTS room_scores(room_id TEXT NOT NULL, user_id TEXT NOT NULL, round INTEGER NOT NULL, points REAL NOT NULL, PRIMARY KEY(room_id, user_id, round));
-CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY, sess TEXT NOT NULL, expires INTEGER NOT NULL);
-`);
-const q = {
-  upsertUser: db.prepare(`INSERT INTO users(id,name,email,picture,created_at) VALUES(@id,@name,@email,@picture,@now)
-    ON CONFLICT(id) DO UPDATE SET name=excluded.name, email=excluded.email, picture=excluded.picture`),
-  getUser: db.prepare('SELECT * FROM users WHERE id=?'),
-  setStreak: db.prepare('UPDATE users SET streak_days=?, streak_last_day=? WHERE id=?'),
-  addScore: db.prepare('INSERT INTO scores(user_id,kind,difficulty,total,rounds,day,created_at) VALUES(?,?,?,?,?,?,?)'),
-  stats: db.prepare('SELECT COUNT(*) AS games, COALESCE(MAX(total),0) AS best FROM scores WHERE user_id=?'),
-  addRoom: db.prepare('INSERT INTO rooms(id,seed,difficulty,owner_id,created_at) VALUES(?,?,?,?,?)'),
-  getRoom: db.prepare('SELECT * FROM rooms WHERE id=? AND created_at>?'),
-  isMember: db.prepare('SELECT 1 FROM room_members WHERE room_id=? AND user_id=?'),
-  countMembers: db.prepare('SELECT COUNT(*) AS n FROM room_members WHERE room_id=?'),
-  addMember: db.prepare('INSERT OR IGNORE INTO room_members(room_id,user_id,joined_at) VALUES(?,?,?)'),
-  addRoomScore: db.prepare('INSERT OR IGNORE INTO room_scores(room_id,user_id,round,points) VALUES(?,?,?,?)'),
-  roomRounds: db.prepare('SELECT points FROM room_scores WHERE room_id=? AND user_id=? ORDER BY round'),
-  players: db.prepare(`SELECT u.name AS name, COALESCE(SUM(s.points),0) AS score, COUNT(s.round) AS rounds
-    FROM room_members m JOIN users u ON u.id=m.user_id
-    LEFT JOIN room_scores s ON s.room_id=m.room_id AND s.user_id=m.user_id
-    WHERE m.room_id=? GROUP BY u.id ORDER BY score DESC, u.name`),
-};
-
-// ---------- game rules (must match index.html exactly) ----------
-function makeTargets(seed) {
-  let state = Number.parseInt(String(seed), 16) >>> 0;
-  const random = () => { let t = state += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  return Array.from({ length: 5 }, () => ({ h: Math.floor(random() * 360), s: Math.floor(32 + random() * 61), v: Math.floor(35 + random() * 58) }));
-}
-function colorScore(a, b) {
-  let dh = Math.abs(a.h - b.h); dh = Math.min(dh, 360 - dh) / 180;
-  const ds = Math.abs(a.s - b.s) / 100, dv = Math.abs(a.v - b.v) / 100;
-  const d = Math.sqrt((dh * .54) ** 2 + (ds * .24) ** 2 + (dv * .48) ** 2);
-  return Math.max(0, 10 * (1 - d / Math.sqrt(.54 ** 2 + .24 ** 2 + .48 ** 2)));
-}
-const round2 = n => Math.round(n * 100) / 100;
-const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : null;
-
-// ---------- days and streaks ----------
-const dayNum = d => Date.parse(d + 'T00:00:00Z') / 86400000;
-const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
-const today = () => Math.floor(Date.now() / 86400000);
-const plausibleDay = d => isDay(d) && dayNum(d) <= today() + 1;          // not in the future
-const currentDay = d => plausibleDay(d) && dayNum(d) >= today() - 1;     // within a day of "now" in any timezone
-
-// ---------- accounts ----------
-function accountPayload(uid) {
-  const u = q.getUser.get(uid);
-  if (!u) return { user: null };
-  return { user: { name: u.name, picture: u.picture }, streak: { days: u.streak_days, lastDay: u.streak_last_day }, stats: q.stats.get(uid) };
-}
-const pushAccount = uid => io.to('user:' + uid).emit('account:sync', accountPayload(uid));
-
-passport.serializeUser((user, done) => done(null, user.id));
-passport.deserializeUser((id, done) => { try { done(null, q.getUser.get(id) ? { id } : false); } catch (e) { done(e); } });
-if (GOOGLE_ON) {
-  passport.use(new GoogleStrategy({ clientID: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET, callbackURL: BASE_URL + '/auth/google/callback', state: true },
-    (_accessToken, _refreshToken, profile, done) => {
-      try {
-        q.upsertUser.run({ id: profile.id, name: profile.displayName || 'Player', email: profile.emails?.[0]?.value || null, picture: profile.photos?.[0]?.value || null, now: Date.now() });
-        done(null, { id: profile.id });
-      } catch (e) { done(e); }
-    }));
-}
-
-// ---------- sessions (kept in SQLite so sign-ins survive restarts) ----------
-const expiry = sess => sess?.cookie?.expires ? new Date(sess.cookie.expires).getTime() : Date.now() + SESSION_MS;
-class SqliteStore extends session.Store {
-  constructor() {
-    super();
-    this.q = {
-      get: db.prepare('SELECT sess FROM sessions WHERE sid=? AND expires>?'),
-      set: db.prepare('INSERT INTO sessions(sid,sess,expires) VALUES(?,?,?) ON CONFLICT(sid) DO UPDATE SET sess=excluded.sess, expires=excluded.expires'),
-      del: db.prepare('DELETE FROM sessions WHERE sid=?'),
-      touch: db.prepare('UPDATE sessions SET expires=? WHERE sid=?'),
-    };
-  }
-  get(sid, cb) { try { const r = this.q.get.get(sid, Date.now()); cb(null, r ? JSON.parse(r.sess) : null); } catch (e) { cb(e); } }
-  set(sid, sess, cb) { try { this.q.set.run(sid, JSON.stringify(sess), expiry(sess)); cb?.(); } catch (e) { cb?.(e); } }
-  destroy(sid, cb) { try { this.q.del.run(sid); cb?.(); } catch (e) { cb?.(e); } }
-  touch(sid, sess, cb) { try { this.q.touch.run(expiry(sess), sid); cb?.(); } catch (e) { cb?.(e); } }
-}
-const sessionMiddleware = session({
-  name: 'chroma.sid', store: new SqliteStore(), secret: SECRET, resave: false, saveUninitialized: false, proxy: true,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: SESSION_MS },
-});
-
-// ---------- http ----------
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
-app.disable('x-powered-by');
-app.set('trust proxy', 1);
-app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' }); next(); });
+const io = new Server(server, { cors: { origin: '*' } });
 
-// Only these files are public. The project folder itself (server.js, .env, the database) is never served.
-const sendFile = file => (req, res) => res.sendFile(path.join(__dirname, file));
-app.get('/', sendFile('index.html'));
-app.get('/account.js', sendFile('account.js'));
-app.get('/healthz', (req, res) => res.json({ ok: true }));
+const PORT = process.env.PORT || 3000;
+const JWT_SECRET = process.env.JWT_SECRET || 'chroma-super-secret-key-change-me';
 
-app.use(express.json({ limit: '20kb' }));
-app.use(sessionMiddleware, passport.initialize(), passport.session());
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
 
-const hits = new Map();
-setInterval(() => hits.clear(), 10 * 60 * 1000).unref();
-const limit = (max, windowMs) => (req, res, next) => {
-  const key = req.ip + req.path, now = Date.now(), recent = (hits.get(key) || []).filter(t => now - t < windowMs);
-  if (recent.length >= max) return res.status(429).json({ error: 'Too many requests. Slow down a little.' });
-  recent.push(now); hits.set(key, recent); next();
-};
-const requireAuth = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'Please sign in with Google first.' });
+// ==========================================
+// 1. DATABASE SETUP (SQLite)
+// ==========================================
+const db = new Database('chroma.db');
 
-const safeReturn = p => typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.includes('\\') ? p : '/';
-app.get('/auth/google', (req, res, next) => {
-  if (!GOOGLE_ON) return res.redirect('/?auth=unavailable');
-  req.session.returnTo = safeReturn(req.query.returnTo);
-  passport.authenticate('google', { scope: ['profile', 'email'], prompt: 'select_account' })(req, res, next);
-});
-app.get('/auth/google/callback',
-  (req, res, next) => passport.authenticate('google', { failureRedirect: '/?auth=failed', keepSessionInfo: true })(req, res, next),
-  (req, res) => { const to = safeReturn(req.session.returnTo); delete req.session.returnTo; res.redirect(to); });
-app.post('/auth/logout', (req, res, next) => {
-  req.logout(err => {
-    if (err) return next(err);
-    req.session.destroy(() => { res.clearCookie('chroma.sid'); res.json({ ok: true }); });
-  });
-});
+db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    streak INTEGER DEFAULT 0,
+    last_daily_date TEXT DEFAULT NULL,
+    best_score INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 
-app.get('/api/me', (req, res) => res.json(req.user ? accountPayload(req.user.id) : { user: null }));
+  CREATE TABLE IF NOT EXISTS daily_challenges (
+    date_str TEXT PRIMARY KEY,
+    colors_json TEXT NOT NULL
+  );
 
-// Called on every page load: merges this device's local streak into the account and returns the account state.
-app.post('/api/sync', limit(60, 60000), (req, res) => {
-  if (!req.user) return res.json({ user: null });
-  const u = q.getUser.get(req.user.id), local = req.body?.streak;
-  if (local && int(local.days, 1, 100000) && plausibleDay(local.lastDay)) {
-    const newer = local.lastDay > u.streak_last_day || (local.lastDay === u.streak_last_day && local.days > u.streak_days);
-    if (newer) { q.setStreak.run(local.days, local.lastDay, u.id); pushAccount(u.id); }
+  CREATE TABLE IF NOT EXISTS scores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    mode TEXT NOT NULL,
+    difficulty TEXT NOT NULL,
+    total_score INTEGER NOT NULL,
+    rounds_json TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );
+`);
+
+const BADGE_MILESTONES = [5, 10, 50, 100, 500, 1000, 5000];
+
+// ==========================================
+// 2. COLOR & SCORING ENGINE (HSB / HSL)
+// ==========================================
+function generateRandomColor(difficulty = 'medium') {
+  const h = Math.floor(Math.random() * 360);
+  let s, b;
+
+  if (difficulty === 'easy') {
+    s = Math.floor(55 + Math.random() * 45); // Vivid colors
+    b = Math.floor(45 + Math.random() * 50);
+  } else if (difficulty === 'hard') {
+    s = Math.floor(5 + Math.random() * 95);  // Subtle pastels & dark shades
+    b = Math.floor(12 + Math.random() * 85);
+  } else {
+    s = Math.floor(25 + Math.random() * 70);
+    b = Math.floor(25 + Math.random() * 70);
   }
-  res.json(accountPayload(u.id));
-});
 
-// Solo and daily games. Points are recomputed here, so the client can't send an inflated total.
-app.post('/api/scores', requireAuth, limit(60, 60000), (req, res) => {
-  const { kind, difficulty, day, rounds } = req.body || {};
-  if (!['solo', 'daily'].includes(kind) || !DIFFS.includes(difficulty) || !Array.isArray(rounds) || rounds.length !== 5) return res.status(400).json({ error: 'That score could not be read.' });
-  const points = [];
-  for (const r of rounds) {
-    const t = { h: int(r?.th, 0, 359), s: int(r?.ts, 0, 100), v: int(r?.tv, 0, 100) }, g = { h: int(r?.h, 0, 359), s: int(r?.s, 0, 100), v: int(r?.v, 0, 100) };
-    if ([...Object.values(t), ...Object.values(g)].includes(null)) return res.status(400).json({ error: 'That score could not be read.' });
-    points.push(round2(colorScore(t, g)));
-  }
-  const uid = req.user.id, u = q.getUser.get(uid);
-  if (kind === 'daily') {
-    if (!currentDay(day)) return res.status(400).json({ error: 'Check your device date and try again.' });
-    if (u.streak_last_day !== day && !(u.streak_last_day && dayNum(day) < dayNum(u.streak_last_day))) {
-      q.setStreak.run(u.streak_last_day && dayNum(day) - dayNum(u.streak_last_day) === 1 ? u.streak_days + 1 : 1, day, uid);
-    }
-  }
-  q.addScore.run(uid, kind, difficulty, round2(points.reduce((a, b) => a + b, 0)), JSON.stringify(points), kind === 'daily' ? day : null, Date.now());
-  pushAccount(uid);
-  res.json(accountPayload(uid));
-});
-
-// ---------- multiplayer rooms ----------
-const validRoomId = id => typeof id === 'string' && /^[\w-]{6,24}$/.test(id);
-const findRoom = id => validRoomId(id) ? q.getRoom.get(id, Date.now() - ROOM_MS) : undefined;
-const roomState = room => ({ roomId: room.id, difficulty: room.difficulty, players: q.players.all(room.id) });
-
-app.post('/api/rooms', requireAuth, limit(20, 60000), (req, res) => {
-  const difficulty = DIFFS.includes(req.body?.difficulty) ? req.body.difficulty : 'easy';
-  const id = crypto.randomBytes(6).toString('base64url'), seed = crypto.randomBytes(4).toString('hex');
-  q.addRoom.run(id, seed, difficulty, req.user.id, Date.now());
-  res.json({ id, seed, difficulty });
-});
-app.get('/api/rooms/:id', requireAuth, (req, res) => {
-  const room = findRoom(req.params.id);
-  if (!room) return res.status(404).json({ error: 'That match was not found or has expired.' });
-  res.json({ id: room.id, seed: room.seed, difficulty: room.difficulty });
-});
-
-// ---------- realtime ----------
-const wrap = middleware => (socket, next) => middleware(socket.request, {}, next);
-io.use(wrap(sessionMiddleware));
-io.use(wrap(passport.initialize()));
-io.use(wrap(passport.session()));
-io.use((socket, next) => socket.request.user ? next() : next(new Error('Please sign in with Google first.')));
-
-io.on('connection', socket => {
-  const uid = socket.request.user.id;
-  socket.join('user:' + uid); // every device of this account listens here for score/streak updates
-
-  socket.on('room:join', (payload, ack) => {
-    ack = typeof ack === 'function' ? ack : () => { };
-    const room = findRoom(payload?.roomId);
-    if (!room) return ack({ ok: false, error: 'That match was not found or has expired.' });
-    if (!q.isMember.get(room.id, uid)) {
-      if (q.countMembers.get(room.id).n >= MAX_ROOM_PLAYERS) return ack({ ok: false, error: 'That match is full.' });
-      q.addMember.run(room.id, uid, Date.now());
-    }
-    socket.join('room:' + room.id);
-    const state = roomState(room);
-    io.to('room:' + room.id).emit('room:state', state);
-    ack({ ok: true, state });
-  });
-
-  socket.on('score:submit', (payload, ack) => {
-    ack = typeof ack === 'function' ? ack : () => { };
-    const room = findRoom(payload?.roomId), round = int(payload?.round, 1, 5);
-    const guess = { h: int(payload?.h, 0, 359), s: int(payload?.s, 0, 100), v: int(payload?.v, 0, 100) };
-    if (!room || !round || Object.values(guess).includes(null) || !socket.rooms.has('room:' + room.id)) return ack({ ok: false, error: 'That score could not be saved.' });
-    const points = round2(colorScore(makeTargets(room.seed)[round - 1], guess));
-    const added = q.addRoomScore.run(room.id, uid, round, points).changes === 1;
-    const rows = q.roomRounds.all(room.id, uid);
-    if (added && rows.length === 5) { // finished all five rounds: add the game to this account's history
-      q.addScore.run(uid, 'room', room.difficulty, round2(rows.reduce((a, r) => a + r.points, 0)), JSON.stringify(rows.map(r => r.points)), null, Date.now());
-      pushAccount(uid);
-    }
-    io.to('room:' + room.id).emit('scoreboard', roomState(room));
-    ack({ ok: true, points });
-  });
-});
-
-app.use((err, req, res, next) => {
-  if (err.status && err.status < 500) return res.status(err.status).json({ error: 'That request could not be read.' });
-  console.error(err);
-  res.status(500).json({ error: 'Something went wrong on the server.' });
-});
-
-function cleanup() {
-  const now = Date.now(), old = now - ROOM_MS;
-  db.prepare('DELETE FROM sessions WHERE expires<?').run(now);
-  for (const table of ['room_scores', 'room_members']) db.prepare(`DELETE FROM ${table} WHERE room_id IN (SELECT id FROM rooms WHERE created_at<?)`).run(old);
-  db.prepare('DELETE FROM rooms WHERE created_at<?').run(old);
+  return { h, s, b };
 }
-cleanup();
-setInterval(cleanup, 3600 * 1000).unref();
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => io.close(() => { db.close(); process.exit(0); }));
 
-server.listen(PORT, () => console.log(`CHROMA running at ${BASE_URL} (port ${PORT})`));
+function generateRoundSet(difficulty = 'medium', count = 5) {
+  return Array.from({ length: count }, () => generateRandomColor(difficulty));
+}
+
+function getTodayUTC() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function getDailyColors() {
+  const today = getTodayUTC();
+  let row = db.prepare('SELECT colors_json FROM daily_challenges WHERE date_str = ?').get(today);
+
+  if (!row) {
+    const colors = generateRoundSet('medium', 5);
+    db.prepare('INSERT INTO daily_challenges (date_str, colors_json) VALUES (?, ?)').run(
+      today,
+      JSON.stringify(colors)
+    );
+    return colors;
+  }
+  return JSON.parse(row.colors_json);
+}
+
+// Perceptual-weighted HSB distance -> 0 to 1000 points per round
+function calculateRoundScore(target, guess) {
+  const hueDiff = Math.min(Math.abs(target.h - guess.h), 360 - Math.abs(target.h - guess.h)) / 180;
+  const satDiff = Math.abs(target.s - guess.s) / 100;
+  const briDiff = Math.abs(target.b - guess.b) / 100;
+
+  // Hue difference matters less when saturation or brightness is very low
+  const effectiveSat = (target.s + guess.s) / 200;
+  const weightedError = Math.sqrt(
+    Math.pow(hueDiff * effectiveSat * 1.4, 2) +
+    Math.pow(satDiff * 0.9, 2) +
+    Math.pow(briDiff * 1.1, 2)
+  );
+
+  const accuracy = Math.max(0, 1 - weightedError);
+  const score = Math.round(Math.pow(accuracy, 1.35) * 1000);
+  return { score, accuracy: Math.round(accuracy * 100) };
+}
+
+// ==========================================
+// 3. AUTHENTICATION MIDDLEWARE & ROUTES
+// ==========================================
+function authenticateToken(req, res, next) {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (!token) {
+    req.user = null;
+    return next();
+  }
+
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    req.user = err ? null : user;
+    next();
+  });
+}
+
+// Sign up (Matches "Sign in" / register modal)
+app.post('/api/auth/register', async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password || password.length < 4) {
+    return res.status(400).json({ error: 'Username and password (min 4 chars) required.' });
+  }
+
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    const stmt = db.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+    const info = stmt.run(username.trim(), hash);
+
+    const token = jwt.sign({ id: info.lastInsertRowid, username: username.trim() }, JWT_SECRET, {
+      expiresIn: '30d',
+    });
+
+    res.json({
+      token,
+      user: { id: info.lastInsertRowid, username: username.trim(), streak: 0, badges: [] },
+    });
+  } catch (err) {
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      return res.status(409).json({ error: 'Username already taken.' });
+    }
+    res.status(500).json({ error: 'Server error during registration.' });
+  }
+});
+
+// Log in
+app.post('/api/auth/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username?.trim());
+
+  if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+
+  const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '30d' });
+  const earnedBadges = BADGE_MILESTONES.filter((m) => user.streak >= m);
+
+  res.json({
+    token,
+    user: {
+      id: user.id,
+      username: user.username,
+      streak: user.streak,
+      bestScore: user.best_score,
+      badges: earnedBadges,
+    },
+  });
+});
+
+// Get current user profile & streak badges
+app.get('/api/me', authenticateToken, (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Not logged in' });
+
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  // Reset streak if user missed yesterday
+  const today = getTodayUTC();
+  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+  let currentStreak = user.streak;
+
+  if (user.last_daily_date && user.last_daily_date !== today && user.last_daily_date !== yesterday) {
+    currentStreak = 0;
+    db.prepare('UPDATE users SET streak = 0 WHERE id = ?').run(user.id);
+  }
+
+  res.json({
+    id: user.id,
+    username: user.username,
+    streak: currentStreak,
+    playedDailyToday: user.last_daily_date === today,
+    bestScore: user.best_score,
+    badges: BADGE_MILESTONES.filter((m) => currentStreak >= m),
+  });
+});
+
+// ==========================================
+// 4. GAMEPLAY ENDPOINTS (SOLO & DAILY)
+// ==========================================
+
+// Start a Solo or Daily game
+app.get('/api/game/start', authenticateToken, (req, res) => {
+  const mode = req.query.mode === 'daily' ? 'daily' : 'solo';
+  const difficulty = ['easy', 'medium', 'hard'].includes(req.query.difficulty)
+    ? req.query.difficulty
+    : 'medium';
+
+  const colors = mode === 'daily' ? getDailyColors() : generateRoundSet(difficulty, 5);
+
+  // Sign the target colors in a short-lived game token so clients can't inspect/cheat easily
+  // Or send directly if your frontend renders the target swatch client-side during memorize phase:
+  res.json({
+    mode,
+    difficulty,
+    date: mode === 'daily' ? getTodayUTC() : null,
+    rounds: colors, // [{ h, s, b }, ...]
+  });
+});
+
+// Submit completed 5-round game & update streaks/badges
+app.post('/api/game/submit', authenticateToken, (req, res) => {
+  const { mode, difficulty, targets, guesses } = req.body;
+
+  if (!Array.isArray(targets) || !Array.isArray(guesses) || targets.length !== 5) {
+    return res.status(400).json({ error: 'Invalid round data.' });
+  }
+
+  const results = targets.map((target, i) => {
+    const guess = guesses[i] || { h: 0, s: 0, b: 0 };
+    const { score, accuracy } = calculateRoundScore(target, guess);
+    return { round: i + 1, target, guess, score, accuracy };
+  });
+
+  const totalScore = results.reduce((sum, r) => sum + r.score, 0);
+  let streakUpdate = null;
+
+  if (req.user) {
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (user) {
+      db.prepare(
+        'INSERT INTO scores (user_id, mode, difficulty, total_score, rounds_json) VALUES (?, ?, ?, ?, ?)'
+      ).run(user.id, mode || 'solo', difficulty || 'medium', totalScore, JSON.stringify(results));
+
+      if (totalScore > user.best_score) {
+        db.prepare('UPDATE users SET best_score = ? WHERE id = ?').run(totalScore, user.id);
+      }
+
+      // Handle Daily Streak Increment
+      if (mode === 'daily') {
+        const today = getTodayUTC();
+        const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+
+        if (user.last_daily_date !== today) {
+          const newStreak = user.last_daily_date === yesterday ? user.streak + 1 : 1;
+          db.prepare('UPDATE users SET streak = ?, last_daily_date = ? WHERE id = ?').run(
+            newStreak,
+            today,
+            user.id
+          );
+          streakUpdate = {
+            streak: newStreak,
+            badges: BADGE_MILESTONES.filter((m) => newStreak >= m),
+          };
+        } else {
+          streakUpdate = {
+            streak: user.streak,
+            badges: BADGE_MILESTONES.filter((m) => user.streak >= m),
+          };
+        }
+      }
+    }
+  }
+
+  res.json({
+    totalScore,
+    maxScore: 5000,
+    results,
+    streakUpdate,
+  });
+});
+
+// ==========================================
+// 5. REAL-TIME MULTIPLAYER (SOCKET.IO)
+// ==========================================
+const rooms = new Map();
+
+function createRoomCode() {
+  return crypto.randomBytes(3).toString('hex').toUpperCase(); // e.g., "A4F91C"
+}
+
+io.on('connection', (socket) => {
+  // Create a new multiplayer lobby
+  socket.on('create_room', ({ playerName, difficulty }) => {
+    const roomCode = createRoomCode();
+    const diff = ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : 'medium';
+
+    const room = {
+      code: roomCode,
+      difficulty: diff,
+      rounds: generateRoundSet(diff, 5),
+      currentRound: 0,
+      status: 'waiting', // waiting | playing | finished
+      players: [
+        {
+          id: socket.id,
+          name: playerName || 'Host',
+          score: 0,
+          roundSubmitted: false,
+        },
+      ],
+    };
+
+    rooms.set(roomCode, room);
+    socket.join(roomCode);
+    socket.emit('room_created', {
+      roomCode,
+      inviteUrl: `${process.env.BASE_URL || 'http://localhost:3000'}/?room=${roomCode}`,
+      players: room.players,
+    });
+  });
+
+  // Join an existing room via invite link or code
+  socket.on('join_room', ({ roomCode, playerName }) => {
+    const code = roomCode?.toUpperCase().trim();
+    const room = rooms.get(code);
+
+    if (!room) {
+      return socket.emit('room_error', { message: 'Room not found or expired.' });
+    }
+    if (room.status !== 'waiting') {
+      return socket.emit('room_error', { message: 'Match already in progress.' });
+    }
+
+    room.players.push({
+      id: socket.id,
+      name: playerName || `Player ${room.players.length + 1}`,
+      score: 0,
+      roundSubmitted: false,
+    });
+
+    socket.join(code);
+    io.to(code).emit('room_updated', {
+      roomCode: code,
+      players: room.players,
+      difficulty: room.difficulty,
+    });
+  });
+
+  // Host starts the match
+  socket.on('start_match', ({ roomCode }) => {
+    const room = rooms.get(roomCode);
+    if (!room) return;
+
+    room.status = 'playing';
+    room.currentRound = 1;
+    io.to(roomCode).emit('match_started', {
+      rounds: room.rounds,
+      difficulty: room.difficulty,
+    });
+  });
+
+  // Player locks in a guess for the current round
+  socket.on('submit_round', ({ roomCode, roundIndex, guess }) => {
+    const room = rooms.get(roomCode);
+    if (!room || room.status !== 'playing') return;
+
+    const player = room.players.find((p) => p.id === socket.id);
+    const target = room.rounds[roundIndex];
+    if (!player || !target || player.roundSubmitted) return;
+
+    const { score, accuracy } = calculateRoundScore(target, guess);
+    player.score += score;
+    player.roundSubmitted = true;
+
+    // Broadcast updated live scoreboard (#liveScoreList)
+    io.to(roomCode).emit('scoreboard_update', {
+      players: room.players.map((p) => ({
+        name: p.name,
+        score: p.score,
+        done: p.roundSubmitted,
+      })),
+    });
+
+    // If all players finished this round, advance to next round or finish
+    if (room.players.every((p) => p.roundSubmitted)) {
+      room.players.forEach((p) => (p.roundSubmitted = false));
+
+      if (roundIndex + 1 >= room.rounds.length) {
+        room.status = 'finished';
+        io.to(roomCode).emit('match_finished', {
+          standings: [...room.players].sort((a, b) => b.score - a.score),
+        });
+      } else {
+        room.currentRound = roundIndex + 2;
+        io.to(roomCode).emit('next_round', { roundIndex: roundIndex + 1 });
+      }
+    }
+  });
+
+  socket.on('disconnect', () => {
+    for (const [code, room] of rooms.entries()) {
+      const idx = room.players.findIndex((p) => p.id === socket.id);
+      if (idx !== -1) {
+        room.players.splice(idx, 1);
+        if (room.players.length === 0) {
+          rooms.delete(code);
+        } else {
+          io.to(code).emit('scoreboard_update', { players: room.players });
+        }
+      }
+    }
+  });
+});
+
+server.listen(PORT, () => {
+  console.log(`CHROMA server running on http://localhost:${PORT}`);
+});
