@@ -1,5 +1,4 @@
-'use strict';
-// CHROMA backend: Google sign-in, saved scores, live sync across a player's devices, live multiplayer rooms.
+
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
