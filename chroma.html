@@ -1,0 +1,1363 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#000000">
+    <title>CHROMA — color memory</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            color-scheme: dark;
+            --black: #000;
+            --white: #f5f5f5;
+            --muted: #aaa;
+            --line: #292929;
+            --lime: #d7ff68;
+            --font: "Plus Jakarta Sans", Arial, sans-serif
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--black);
+            color: var(--white);
+            font-family: var(--font);
+            min-height: 100vh
+        }
+
+        button,
+        input {
+            font: inherit
+        }
+
+        button {
+            color: inherit;
+            cursor: pointer
+        }
+
+        button:focus-visible,
+        input:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: 4px
+        }
+
+        .app {
+            max-width: 1240px;
+            min-height: 100vh;
+            margin: auto;
+            padding: 24px 30px 18px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 1
+        }
+
+        .topbar {
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 14px;
+            font-weight: 800
+        }
+
+        .wordmark {
+            letter-spacing: -.04em
+        }
+
+        .main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            padding: 34px 0
+        }
+
+        .screen {
+            width: 100%
+        }
+
+        .hidden {
+            display: none !important
+        }
+
+        .intro {
+            min-height: 610px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between
+        }
+
+        .eyebrow {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .09em;
+            color: #888
+        }
+
+        .intro h1 {
+            font-size: clamp(80px, 12vw, 122px);
+            line-height: .84;
+            letter-spacing: -.09em;
+            font-weight: 500;
+            margin: 26px 0 30px
+        }
+
+        .intro-copy {
+            font-size: 18px;
+            line-height: 1.28;
+            letter-spacing: -.035em;
+            color: #c0c0c0;
+            max-width: 390px
+        }
+
+        .intro-copy p {
+            margin: 0 0 16px
+        }
+
+        .intro-bottom {
+            display: flex;
+            align-items: end;
+            justify-content: space-between;
+            gap: 24px
+        }
+
+        .setup h2 {
+            font-size: 20px;
+            letter-spacing: -.04em;
+            margin: 0 0 18px
+        }
+
+        .selection-row {
+            display: flex;
+            align-items: center;
+            gap: 22px
+        }
+
+        .mode-options {
+            display: flex;
+            gap: 12px
+        }
+
+        .mode-choice {
+            width: 66px;
+            height: 66px;
+            border: 0;
+            border-radius: 50%;
+            background: #f5f5f5;
+            color: #090909;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            transition: transform .15s, background .15s
+        }
+
+        .mode-choice:hover {
+            transform: scale(1.06)
+        }
+
+        .mode-choice.selected {
+            box-shadow: 0 0 0 2px #000, 0 0 0 4px #f5f5f5
+        }
+
+        .mode-icon {
+            width: 24px;
+            height: 24px;
+            display: grid;
+            place-items: center
+        }
+
+        .mode-icon svg {
+            width: 24px;
+            height: 24px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round
+        }
+
+        .mode-name {
+            font-size: 9px;
+            line-height: 1;
+            font-weight: 700
+        }
+
+        .difficulty-picker {
+            display: flex;
+            flex-direction: column;
+            gap: 4px
+        }
+
+        .difficulty-title {
+            font-size: 11px;
+            color: #888
+        }
+
+        .difficulty-options {
+            display: flex;
+            gap: 5px
+        }
+
+        .difficulty-choice {
+            padding: 4px 7px;
+            border: 0;
+            border-radius: 3px;
+            color: #aaa;
+            background: transparent;
+            font-size: 12px;
+            font-weight: 700
+        }
+
+        .difficulty-choice.selected {
+            color: #fff;
+            background: #222
+        }
+
+        .start-area {
+            display: flex;
+            align-items: center;
+            gap: 18px
+        }
+
+        .daily-action {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border: 0;
+            background: transparent;
+            text-align: left
+        }
+
+        .daily-circle {
+            width: 76px;
+            height: 76px;
+            border-radius: 50%;
+            background: #050505;
+            border: 4px solid #fff;
+            box-shadow: 0 0 0 2px #34d4dc, 0 0 0 4px #d466d7, 0 0 0 6px #e4e469;
+            display: grid;
+            place-items: center;
+            font-size: 13px;
+            font-weight: 800;
+            line-height: 1.1;
+            transition: transform .16s
+        }
+
+        .daily-action:hover .daily-circle {
+            transform: rotate(10deg) scale(1.04)
+        }
+
+        .daily-caption {
+            font-size: 12px;
+            color: #bbb
+        }
+
+        .small-note {
+            font-size: 10px;
+            color: #717171;
+            margin-top: 17px
+        }
+
+        .play-layout {
+            display: grid;
+            grid-template-columns: 245px minmax(0, 1fr);
+            gap: 22px;
+            align-items: stretch;
+            min-height: min(70vh, 620px)
+        }
+
+        .play-layout.memorizing {
+            grid-template-columns: 1fr
+        }
+
+        .play-layout.memorizing .picker {
+            display: none
+        }
+
+        .play-layout.memorizing .canvas {
+            min-height: min(76vh, 720px)
+        }
+
+        .picker {
+            border: 1px solid var(--line);
+            padding: 23px 19px;
+            display: flex;
+            flex-direction: column;
+            min-height: 470px
+        }
+
+        .round-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .05em;
+            color: #aaa
+        }
+
+        .round-head strong {
+            font-weight: 600;
+            color: #fff
+        }
+
+        .round-pips {
+            display: flex;
+            gap: 5px
+        }
+
+        .pip {
+            width: 7px;
+            height: 7px;
+            border: 1px solid #696969;
+            border-radius: 50%
+        }
+
+        .pip.done {
+            background: #fff;
+            border-color: #fff
+        }
+
+        .pip.active {
+            border-color: var(--lime);
+            box-shadow: 0 0 0 2px #d7ff6833
+        }
+
+        .picker-title {
+            font-size: 17px;
+            margin: 27px 0 5px;
+            letter-spacing: -.03em
+        }
+
+        .picker-sub {
+            font-size: 11px;
+            color: #888;
+            margin: 0 0 25px
+        }
+
+        .control {
+            margin-bottom: 21px
+        }
+
+        .control-head {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .06em;
+            color: #c4c4c4
+        }
+
+        .control-head output {
+            color: #888
+        }
+
+        .range {
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 9px;
+            background: #444;
+            outline: none;
+            display: block
+        }
+
+        .range::-webkit-slider-thumb {
+            appearance: none;
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: #fff;
+            border: 2px solid #000;
+            box-shadow: 0 0 0 1px #aaa;
+            cursor: grab
+        }
+
+        .range::-moz-range-thumb {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #fff;
+            border: 2px solid #000;
+            cursor: grab
+        }
+
+        .hue-range {
+            background: linear-gradient(90deg, #ff3636, #ffdc37, #3fe074, #38ddeb, #4868fb, #d544e9, #ff3636)
+        }
+
+        .sat-range {
+            background: linear-gradient(90deg, #777, var(--sat-color, #d84444))
+        }
+
+        .bright-range {
+            background: linear-gradient(90deg, #090909, var(--bright-color, #fff))
+        }
+
+        .swatch-preview {
+            height: 72px;
+            border: 1px solid #383838;
+            border-radius: 3px;
+            background: #808080;
+            margin-top: auto
+        }
+
+        .lock {
+            width: 100%;
+            height: 43px;
+            margin-top: 13px;
+            background: #f5f5f5;
+            color: #000;
+            border: 0;
+            border-radius: 2px;
+            font-weight: 800;
+            font-size: 12px;
+            transition: background .15s
+        }
+
+        .lock:hover {
+            background: var(--lime)
+        }
+
+        .side-note {
+            font-size: 9px;
+            font-weight: 600;
+            color: #777;
+            text-align: center;
+            margin-top: 12px;
+            letter-spacing: .05em
+        }
+
+        .canvas {
+            position: relative;
+            min-height: 470px;
+            border: 1px solid var(--line);
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #141414
+        }
+
+        .canvas-fill {
+            position: absolute;
+            inset: 0;
+            background: #777;
+            transition: background .14s
+        }
+
+        .canvas-ui {
+            position: absolute;
+            z-index: 2;
+            top: 18px;
+            left: 19px;
+            right: 19px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            color: #fff;
+            text-shadow: 0 1px 8px #0007;
+            font-size: 11px;
+            font-weight: 600
+        }
+
+        .timer-read {
+            font-size: clamp(48px, 9vw, 96px);
+            font-weight: 500;
+            letter-spacing: -.08em;
+            line-height: .85
+        }
+
+        .timer-caption {
+            position: absolute;
+            z-index: 2;
+            top: clamp(70px, 10vw, 100px);
+            right: 19px;
+            color: white;
+            text-shadow: 0 1px 7px #0008;
+            font-size: 11px;
+            font-weight: 600
+        }
+
+        .timebar {
+            position: absolute;
+            z-index: 3;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: #ffffff33
+        }
+
+        .timebar span {
+            display: block;
+            height: 100%;
+            width: 100%;
+            background: #fff;
+            transform-origin: left
+        }
+
+        .round-message {
+            position: absolute;
+            z-index: 4;
+            left: 18px;
+            right: 18px;
+            bottom: 23px;
+            text-align: center;
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: -.03em;
+            text-shadow: 0 1px 10px #0009
+        }
+
+        .round-message small {
+            display: block;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: .08em;
+            margin-bottom: 7px;
+            opacity: .85
+        }
+
+        .result-split {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            grid-template-columns: 1fr 1fr
+        }
+
+        .result-half {
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            justify-content: flex-start;
+            padding: 18px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .08em
+        }
+
+        .result-half+.result-half {
+            border-left: 1px solid #ffffff8c
+        }
+
+        .lower-next {
+            text-align: right;
+            padding-top: 13px
+        }
+
+        .results,
+        .handoff {
+            max-width: 740px;
+            margin: auto;
+            text-align: center
+        }
+
+        .results h1,
+        .handoff h1 {
+            font-size: clamp(50px, 8vw, 82px);
+            font-weight: 500;
+            letter-spacing: -.075em;
+            margin: 13px 0 0
+        }
+
+        .total {
+            font-size: 13px;
+            color: #bbb;
+            margin: 10px 0 28px
+        }
+
+        .result-list {
+            display: grid;
+            gap: 8px;
+            margin: 0 0 26px
+        }
+
+        .result-item {
+            display: grid;
+            grid-template-columns: 42px 30px 1fr 105px;
+            align-items: center;
+            gap: 12px;
+            text-align: left;
+            padding: 11px 13px;
+            background: #101010;
+            border: 1px solid #242424
+        }
+
+        .mini {
+            width: 24px;
+            height: 24px
+        }
+
+        .round-compliment {
+            font-size: 12px;
+            color: #ddd
+        }
+
+        .round-points {
+            text-align: right;
+            font-size: 11px;
+            font-weight: 600;
+            color: #fff
+        }
+
+        .result-actions {
+            display: flex;
+            justify-content: center;
+            gap: 10px
+        }
+
+        .primary,
+        .secondary {
+            min-height: 44px;
+            padding: 0 19px;
+            border: 1px solid #eee;
+            border-radius: 2px;
+            background: #f4f4f4;
+            color: #080808;
+            font-weight: 800;
+            font-size: 12px
+        }
+
+        .secondary {
+            background: transparent;
+            color: #fff;
+            border-color: #444
+        }
+
+        .primary:hover {
+            background: var(--lime);
+            border-color: var(--lime)
+        }
+
+        .secondary:hover {
+            border-color: #eee
+        }
+
+        .handoff p {
+            max-width: 400px;
+            margin: 16px auto 26px;
+            color: #aaa;
+            line-height: 1.5
+        }
+
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: 24px;
+            transform: translateX(-50%);
+            background: #eee;
+            color: #111;
+            padding: 11px 16px;
+            font-size: 12px;
+            font-weight: 600;
+            z-index: 10
+        }
+
+        @media(max-width:560px) {
+            .app {
+                padding: 18px 18px 14px
+            }
+
+            .intro {
+                min-height: calc(100vh - 100px)
+            }
+
+            .intro h1 {
+                font-size: clamp(74px, 20vw, 112px)
+            }
+
+            .intro-copy {
+                font-size: 16px;
+                max-width: 330px
+            }
+
+            .intro-bottom {
+                align-items: center
+            }
+
+            .selection-row {
+                gap: 13px
+            }
+
+            .mode-options {
+                gap: 8px
+            }
+
+            .mode-choice {
+                width: 58px;
+                height: 58px
+            }
+
+            .difficulty-choice {
+                padding: 4px 5px;
+                font-size: 11px
+            }
+
+            .daily-circle {
+                width: 66px;
+                height: 66px
+            }
+
+            .play-layout {
+                grid-template-columns: 1fr;
+                gap: 12px;
+                min-height: 0
+            }
+
+            .picker {
+                order: 1;
+                min-height: 0;
+                padding: 15px 14px;
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 0 14px
+            }
+
+            .round-head,
+            .picker-title,
+            .picker-sub,
+            .swatch-preview,
+            .lock,
+            .side-note {
+                grid-column: 1/-1
+            }
+
+            .picker-title {
+                margin: 15px 0 2px
+            }
+
+            .picker-sub {
+                margin-bottom: 15px
+            }
+
+            .control {
+                margin-bottom: 13px
+            }
+
+            .swatch-preview {
+                height: 46px;
+                margin-top: 0
+            }
+
+            .canvas {
+                order: 0;
+                min-height: 47vh
+            }
+
+            .canvas-ui {
+                top: 13px;
+                left: 13px;
+                right: 13px
+            }
+
+            .round-message {
+                font-size: 14px
+            }
+
+            .result-item {
+                grid-template-columns: 30px 24px 1fr 83px;
+                gap: 8px;
+                padding: 9px
+            }
+
+            .round-compliment {
+                font-size: 11px
+            }
+
+            .intro-copy {
+                line-height: 1.35
+            }
+        }
+
+        @media(max-width:440px) {
+            .intro-bottom {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 24px
+            }
+
+            .start-area {
+                align-self: flex-end
+            }
+
+            .selection-row {
+                gap: 10px
+            }
+
+            .mode-choice {
+                width: 56px;
+                height: 56px
+            }
+
+            .difficulty-options {
+                gap: 2px
+            }
+
+            .difficulty-choice {
+                font-size: 10px;
+                padding: 4px
+            }
+
+            .picker {
+                padding: 13px 11px;
+                gap: 0 9px
+            }
+
+            .control-head {
+                font-size: 9px
+            }
+
+            .result-item {
+                grid-template-columns: 25px 22px 1fr 76px;
+                gap: 6px
+            }
+
+            .daily-caption {
+                font-size: 11px
+            }
+        }
+
+        .play-layout {
+            grid-template-columns: 245px minmax(0, 1fr)
+        }
+
+        .picker {
+            grid-column: 1;
+            grid-row: 1
+        }
+
+        .canvas {
+            grid-column: 2;
+            grid-row: 1;
+            transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+            transform-style: preserve-3d;
+            will-change: transform;
+            transition: transform .16s ease-out;
+            box-shadow: 0 18px 48px #0009
+        }
+
+        .play-layout.memorizing .canvas {
+            grid-column: 1
+        }
+
+        .canvas-fill {
+            transform: translateZ(-16px) scale(1.04);
+            transition: background .14s, transform .16s ease-out
+        }
+
+        .canvas-ui,
+        .timer-caption,
+        .timebar,
+        .round-message,
+        .result-split {
+            transform: translateZ(22px)
+        }
+
+        .canvas-ui {
+            display: block
+        }
+
+        .canvas-ui #canvasRound {
+            position: absolute;
+            top: 38px;
+            left: 0
+        }
+
+        .canvas-ui #timerRead {
+            position: absolute;
+            right: 0;
+            top: 0
+        }
+
+        .back-stage {
+            position: absolute;
+            top: 0;
+            left: 0;
+            padding: 2px 0;
+            border: 0;
+            background: transparent;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .04em;
+            text-shadow: 0 1px 8px #0007;
+            cursor: pointer
+        }
+
+        .back-stage:hover,
+        .menu-back:hover {
+            text-decoration: underline;
+            text-underline-offset: 3px
+        }
+
+        .menu-back {
+            border: 0;
+            background: transparent;
+            color: #aaa;
+            padding: 8px 10px;
+            font-size: 12px;
+            font-weight: 700
+        }
+
+        @media(max-width:560px) {
+            .play-layout {
+                grid-template-columns: 1fr
+            }
+
+            .picker {
+                grid-column: 1;
+                grid-row: 2
+            }
+
+            .canvas {
+                grid-column: 1;
+                grid-row: 1
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+
+            .canvas,
+            .canvas-fill {
+                transition: none !important;
+                transform: none !important
+            }
+        }
+
+        #intro {
+            position: relative;
+            isolation: isolate
+        }
+
+        #intro>.intro-top,
+        #intro>.intro-bottom {
+            position: relative;
+            z-index: 1
+        }
+
+        #home-halo {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            pointer-events: none;
+            opacity: .7
+        }
+
+        .slider-bank {
+            display: flex;
+            align-items: stretch;
+            justify-content: space-between;
+            gap: 0;
+            flex: 1;
+            min-height: 300px;
+            margin: 4px 0 14px
+        }
+
+        .slider-bank .control {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            min-width: 0
+        }
+
+        .slider-bank .control-head {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            margin: 0;
+            text-align: center;
+            font-size: 9px;
+            letter-spacing: .015em
+        }
+
+        .slider-bank .control-head label {
+            max-width: 100%;
+            font-size: 9px
+        }
+
+        .vertical-range {
+            appearance: none;
+            writing-mode: vertical-lr;
+            direction: rtl;
+            width: 100%;
+            height: clamp(220px, 30vh, 260px);
+            margin: 4px 0 0;
+            border-radius: 0;
+            touch-action: none;
+            cursor: pointer
+        }
+
+        .vertical-range.hue-range {
+            background: linear-gradient(0deg, #ff3636, #ffdc37, #3fe074, #38ddeb, #4868fb, #d544e9, #ff3636)
+        }
+
+        .vertical-range.sat-range {
+            background: linear-gradient(0deg, #777, var(--sat-color, #d84444))
+        }
+
+        .vertical-range.bright-range {
+            background: linear-gradient(0deg, #090909, var(--bright-color, #fff))
+        }
+
+        .vertical-range::-webkit-slider-thumb {
+            appearance: none;
+            width: 0;
+            height: 0;
+            border: 0;
+            background: transparent;
+            box-shadow: none
+        }
+
+        .vertical-range::-moz-range-thumb {
+            width: 0;
+            height: 0;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            box-shadow: none
+        }
+
+        .slider-bank .vertical-range {
+            grid-column: auto
+        }
+
+        .picker:has(.slider-bank) {
+            display: flex
+        }
+
+        .picker:has(.slider-bank) .slider-bank {
+            grid-column: auto
+        }
+
+        @media(max-width:560px) {
+            .slider-bank {
+                grid-column: 1/-1;
+                min-height: 235px;
+                gap: 0
+            }
+
+            .vertical-range {
+                height: 200px
+            }
+
+            .slider-bank .control-head label {
+                font-size: 8px
+            }
+        }
+
+        .account-actions {
+            display: flex;
+            gap: 8px
+        }
+
+        .account-button {
+            padding: 7px 12px;
+            border: 1px solid #444;
+            border-radius: 3px;
+            background: transparent;
+            color: #ddd;
+            font-size: 11px;
+            font-weight: 700
+        }
+
+        .account-button:hover {
+            border-color: #fff;
+            color: #fff
+        }
+
+        .badge-panel {
+            position: absolute;
+            right: 0;
+            top: 0;
+            width: 250px;
+            z-index: 3;
+            color: #fff
+        }
+
+        .badge-panel summary {
+            list-style: none;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            border: 1px solid #333;
+            background: #080808e8;
+            padding: 10px 12px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .04em
+        }
+
+        .badge-panel summary::-webkit-details-marker {
+            display: none
+        }
+
+        .badge-summary-count {
+            color: #aaa;
+            font-weight: 500;
+            letter-spacing: 0
+        }
+
+        .badge-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-top: 6px;
+            padding: 8px;
+            background: #080808ed;
+            border: 1px solid #292929
+        }
+
+        .badge-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 7px 8px;
+            background: #151515;
+            color: #777;
+            font-size: 10px
+        }
+
+        .badge-item.earned {
+            color: #fff;
+            background: #232323
+        }
+
+        .badge-item b {
+            font-size: 10px;
+            font-weight: 700
+        }
+
+        .account-dialog {
+            width: min(400px, calc(100% - 32px));
+            padding: 26px;
+            border: 1px solid #444;
+            background: #080808;
+            color: #fff
+        }
+
+        .account-dialog::backdrop {
+            background: #000b
+        }
+
+        .account-dialog h2 {
+            margin: 4px 0 10px;
+            font-size: 24px
+        }
+
+        .account-dialog p {
+            color: #aaa;
+            font-size: 14px;
+            line-height: 1.5
+        }
+
+        .dialog-close {
+            float: right;
+            border: 0;
+            background: transparent;
+            color: #aaa;
+            font-size: 18px;
+            cursor: pointer
+        }
+
+        @media(max-width:560px) {
+            .badge-panel {
+                position: relative;
+                top: auto;
+                right: auto;
+                margin: 0 0 18px auto;
+                width: min(250px, 100%)
+            }
+
+            .topbar {
+                height: auto;
+                min-height: 30px
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <header class="topbar">
+            <div class="wordmark">CHROMA</div>
+            <div class="account-actions"><button class="account-button" data-account="Sign in">Sign in</button><button
+                    class="account-button" data-account="Log in">Log in</button></div>
+        </header>
+        <main class="main">
+            <section class="screen intro" id="intro">
+                <div id="home-halo" aria-hidden="true"></div>
+                <div class="intro-top">
+                    <details class="badge-panel">
+                        <summary><span>DAILY STREAK BADGES</span><span class="badge-summary-count" id="streakSummary">0
+                                day streak</span></summary>
+                        <div class="badge-list">
+                            <div class="badge-item" data-badge="5"><span>5 days</span><b>LOCKED</b></div>
+                            <div class="badge-item" data-badge="10"><span>10 days</span><b>LOCKED</b></div>
+                            <div class="badge-item" data-badge="50"><span>50 days</span><b>LOCKED</b></div>
+                            <div class="badge-item" data-badge="100"><span>100 days</span><b>LOCKED</b></div>
+                            <div class="badge-item" data-badge="500"><span>500 days</span><b>LOCKED</b></div>
+                            <div class="badge-item" data-badge="1000"><span>1000 days</span><b>LOCKED</b></div>
+                            <div class="badge-item" data-badge="5000"><span>5000 days</span><b>LOCKED</b></div>
+                        </div>
+                    </details>
+                    <div class="eyebrow">DAILY COLOR GAME</div>
+                    <h1>color</h1>
+                    <div class="intro-copy">
+                        <p>Look closely. Hold the color in your mind. Then match it with the sliders.</p>
+                        <p>Five rounds. Choose a difficulty and see how close you get.</p>
+                    </div>
+                </div>
+                <div class="intro-bottom">
+                    <div class="setup">
+                        <h2>Solo or multiplayer?</h2>
+                        <div class="selection-row">
+                            <div class="mode-options" role="group" aria-label="Choose game mode">
+                                <button class="mode-choice selected" data-mode="solo" aria-pressed="true"><span
+                                        class="mode-icon"><svg viewBox="0 0 24 24">
+                                            <circle cx="12" cy="7" r="3.2" />
+                                            <path d="M5.5 20c.5-4.2 2.7-6.3 6.5-6.3s6 2.1 6.5 6.3z" />
+                                        </svg></span><span class="mode-name">Solo</span></button>
+                                <button class="mode-choice" data-mode="multiplayer" aria-pressed="false"><span
+                                        class="mode-icon"><svg viewBox="0 0 24 24">
+                                            <circle cx="9" cy="8" r="2.6" />
+                                            <circle cx="16.5" cy="9" r="2.1" />
+                                            <path
+                                                d="M3.5 19c.4-3.5 2.3-5.3 5.5-5.3s5.1 1.8 5.5 5.3zM14 14.2c3.7-.7 6.1 1.1 6.5 4.8h-4.6" />
+                                        </svg></span><span class="mode-name">Multiplayer</span></button>
+                            </div>
+                            <div class="difficulty-picker"><span class="difficulty-title">Difficulty</span>
+                                <div class="difficulty-options" role="group" aria-label="Choose difficulty">
+                                    <button class="difficulty-choice selected" data-difficulty="easy"
+                                        aria-pressed="true">Easy</button><button class="difficulty-choice"
+                                        data-difficulty="medium" aria-pressed="false">Medium</button><button
+                                        class="difficulty-choice" data-difficulty="hard"
+                                        aria-pressed="false">Hard</button>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="small-note" id="modeNote">Five colors · five seconds each</p>
+                    </div>
+                    <div class="start-area"><button class="daily-action" id="dailyBtn"
+                            aria-label="Start daily color game"><span class="daily-circle">PLAY<br>DAILY</span><span
+                                class="daily-caption">Today's<br>colors</span></button></div>
+                </div>
+            </section>
+            <section class="screen hidden" id="game">
+                <div class="play-layout">
+                    <aside class="picker">
+                        <div class="round-head"><span><span id="playerMark"></span> COLOR <strong id="roundNo">1 /
+                                    5</strong></span><span class="round-pips" id="pips"></span></div>
+                        <h2 class="picker-title">Find the color</h2>
+                        <p class="picker-sub">Use the sliders to match what you saw.</p>
+                        <div class="slider-bank">
+                            <div class="control">
+                                <div class="control-head"><label for="hue">HUE</label><output id="hueVal">180°</output>
+                                </div><input class="range vertical-range hue-range" id="hue" type="range" min="0"
+                                    max="359" value="180" aria-label="Hue">
+                            </div>
+                            <div class="control">
+                                <div class="control-head"><label for="sat">SATURATION</label><output
+                                        id="satVal">50%</output></div><input class="range vertical-range sat-range"
+                                    id="sat" type="range" min="0" max="100" value="50" aria-label="Saturation">
+                            </div>
+                            <div class="control">
+                                <div class="control-head"><label for="bright">BRIGHTNESS</label><output
+                                        id="brightVal">50%</output></div><input
+                                    class="range vertical-range bright-range" id="bright" type="range" min="0" max="100"
+                                    value="50" aria-label="Brightness">
+                            </div>
+                        </div>
+                        <div class="swatch-preview" id="preview"></div><button class="lock hidden" id="lockBtn">LOCK IN
+                            COLOR</button>
+                        <div class="side-note">TRUST YOUR FIRST IMPRESSION</div>
+                    </aside>
+                    <div class="canvas" id="canvas"></div>
+                </div>
+                <div id="lowerNext" class="lower-next hidden"><button class="primary" id="nextBtn">NEXT COLOR →</button>
+                </div>
+            </section>
+            <section class="screen handoff hidden" id="handoff">
+                <div class="eyebrow">LOCAL MULTIPLAYER</div>
+                <h1>Pass to player 2</h1>
+                <p>Player 1’s colors are complete. Hand over the device when you’re ready.</p><button class="primary"
+                    id="handoffBtn">START PLAYER 2 →</button><button class="menu-back" id="handoffBack">← BACK TO
+                    MENU</button>
+            </section>
+            <section class="screen results hidden" id="results">
+                <div class="eyebrow">COLOR MEMORY</div>
+                <h1 id="finalTitle">That was close.</h1>
+                <div class="total" id="totalScore">0 / 50</div>
+                <div class="result-list" id="resultList"></div>
+                <div class="result-actions"><button class="primary" id="shareBtn">COPY SCORE</button><button
+                        class="secondary" id="againBtn">PLAY AGAIN</button><button class="menu-back" id="resultsBack">←
+                        MENU</button></div>
+            </section>
+        </main>
+    </div>
+    <dialog class="account-dialog" id="accountDialog"><button class="dialog-close" id="closeAccount"
+            aria-label="Close">×</button>
+        <div class="eyebrow" id="accountHeading">ACCOUNT</div>
+        <h2 id="accountTitle">Sign in</h2>
+        <p>Account sign in isn’t connected in this version of CHROMA.</p><button class="primary"
+            id="accountOk">OK</button>
+    </dialog>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.halo.min.js"></script>
+    <script>
+        const $ = selector => document.querySelector(selector), screens = ['intro', 'game', 'handoff', 'results'];
+        const durations = { easy: 5000, medium: 3000, hard: 2000 };
+        let gameMode = 'solo', difficulty = 'easy', targets = [], round = 0, scores = [], matchScores = [], currentPlayer = 1, timerFrame = 0, phase = '', dailyRun = false;
+        let haloEffect = null;
+        function initHalo() { if (!haloEffect && window.VANTA?.HALO && window.THREE) { haloEffect = window.VANTA.HALO({ el: '#home-halo', mouseControls: true, touchControls: true, gyroControls: false, minHeight: 200, minWidth: 200 }) } }
+        function show(id) { screens.forEach(screen => $('#' + screen).classList.toggle('hidden', screen !== id)); if (id === 'intro') initHalo(); else if (haloEffect) { haloEffect.destroy(); haloEffect = null } }
+        function hsv(h, s, v) { s /= 100; v /= 100; const c = v * s, x = c * (1 - Math.abs(h / 60 % 2 - 1)), m = v - c; let r = 0, g = 0, b = 0; if (h < 60) [r, g, b] = [c, x, 0]; else if (h < 120) [r, g, b] = [x, c, 0]; else if (h < 180) [r, g, b] = [0, c, x]; else if (h < 240) [r, g, b] = [0, x, c]; else if (h < 300) [r, g, b] = [x, 0, c]; else[r, g, b] = [c, 0, x]; return `rgb(${Math.round((r + m) * 255)}, ${Math.round((g + m) * 255)}, ${Math.round((b + m) * 255)})` }
+        function makeTargets() { return Array.from({ length: 5 }, () => ({ h: Math.floor(Math.random() * 360), s: Math.floor(32 + Math.random() * 61), v: Math.floor(35 + Math.random() * 58) })) }
+        function beginPlayer() { targets = makeTargets(); round = 0; scores = []; show('game'); nextRound() }
+        function startGame(selectedMode = gameMode, isDaily = false) { cancelAnimationFrame(timerFrame); gameMode = selectedMode; dailyRun = isDaily; currentPlayer = 1; matchScores = []; beginPlayer() }
+        function buildCanvas() { const layout = $('.play-layout'); layout.classList.add('memorizing'); $('#canvas').innerHTML = '<div class="canvas-fill" id="canvasFill"></div><div class="canvas-ui"><button class="back-stage" id="canvasBack">← BACK</button><span id="canvasRound"></span><span id="timerRead" class="timer-read"></span></div><div class="timer-caption" id="timerCaption"></div><div class="timebar" id="timebar"><span id="timeFill"></span></div>' }
+        function nextRound() { cancelAnimationFrame(timerFrame); phase = 'memorize'; buildCanvas(); const target = targets[round], duration = durations[difficulty]; $('#playerMark').textContent = gameMode === 'multiplayer' ? `PLAYER ${currentPlayer} · ` : ''; $('#roundNo').textContent = `${round + 1} / 5`; $('#canvasRound').textContent = `${round + 1} / 5`; $('#pips').innerHTML = targets.map((_, i) => `<i class="pip ${i < round ? 'done' : i === round ? 'active' : ''}"></i>`).join(''); $('#canvasFill').style.background = hsv(target.h, target.s, target.v); $('#timerCaption').textContent = 'seconds to remember'; $('#timerRead').textContent = (duration / 1000).toFixed(1); $('#timeFill').style.transform = 'scaleX(1)'; $('#hue').value = 180; $('#sat').value = 50; $('#bright').value = 50; updateGuess(); $('#lockBtn').classList.add('hidden'); $('#lowerNext').classList.add('hidden'); const start = performance.now(); function tick(now) { const left = Math.max(0, duration - (now - start)); $('#timerRead').textContent = (left / 1000).toFixed(1); $('#timeFill').style.transform = `scaleX(${left / duration})`; if (left > 0) timerFrame = requestAnimationFrame(tick); else startGuess() } timerFrame = requestAnimationFrame(tick) }
+        function startGuess() { phase = 'guess'; $('.play-layout').classList.remove('memorizing'); updateGuess(); $('#timerRead').textContent = ''; $('#timerCaption').textContent = 'recreate the color'; $('#timebar').classList.add('hidden'); $('#lockBtn').classList.remove('hidden') }
+        function updateGuess() { const h = +$('#hue').value, s = +$('#sat').value, v = +$('#bright').value, color = hsv(h, s, v); $('#preview').style.background = color; const canvasFill = $('#canvasFill'); if (canvasFill && phase === 'guess') canvasFill.style.background = color; $('#hueVal').textContent = h + '°'; $('#satVal').textContent = s + '%'; $('#brightVal').textContent = v + '%'; document.documentElement.style.setProperty('--sat-color', hsv(h, 100, 100)); document.documentElement.style.setProperty('--bright-color', hsv(h, s, 100)) }
+        ['hue', 'sat', 'bright'].forEach(id => $('#' + id).addEventListener('input', updateGuess));
+        function colorScore(a, b) { let dh = Math.abs(a.h - b.h); dh = Math.min(dh, 360 - dh) / 180; const ds = Math.abs(a.s - b.s) / 100, dv = Math.abs(a.v - b.v) / 100, d = Math.sqrt((dh * .54) ** 2 + (ds * .24) ** 2 + (dv * .48) ** 2); return Math.max(0, 10 * (1 - d / Math.sqrt(.54 ** 2 + .24 ** 2 + .48 ** 2))) }
+        function compliment(score) { if (score >= 9.5) return 'Incredible eye.'; if (score >= 8.5) return 'Beautifully matched.'; if (score >= 7) return 'You have a good eye.'; if (score >= 5) return 'Closer than it felt.'; if (score >= 3) return 'You found the right family.'; return 'Good instinct. Keep going.' }
+        function lockColor() { if (phase !== 'guess') return; phase = 'rated'; const target = targets[round], guess = { h: +$('#hue').value, s: +$('#sat').value, v: +$('#bright').value }, points = colorScore(target, guess); scores.push({ target, guess, points }); $('#lockBtn').classList.add('hidden'); const canvas = $('#canvas'); canvas.innerHTML = `<div class="result-split"><div class="result-half" style="background:${hsv(target.h, target.s, target.v)}">TARGET</div><div class="result-half" style="background:${hsv(guess.h, guess.s, guess.v)}">YOUR COLOR</div></div><div class="canvas-ui"><button class="back-stage" id="canvasBack">← BACK</button><span id="canvasRound">${round + 1} / 5</span><span id="timerRead">${points.toFixed(2)} / 10</span></div><div class="round-message"><small>ROUND ${round + 1} · ${points.toFixed(2)} POINTS</small>${compliment(points)}</div>`; $('#lowerNext').classList.remove('hidden'); $('#nextBtn').textContent = round === 4 ? 'SEE YOUR SCORE →' : 'NEXT COLOR →' }
+        function advance() { if (round < 4) { round++; nextRound(); return } matchScores.push(scores.slice()); if (gameMode === 'multiplayer' && currentPlayer === 1) { show('handoff'); return } finish() }
+        function finish() { if (dailyRun) recordDailyCompletion(); show('results'); const totals = matchScores.map(list => list.reduce((sum, item) => sum + item.points, 0)); if (gameMode === 'multiplayer') { $('#totalScore').textContent = `PLAYER 1  ${totals[0].toFixed(2)}   ·   PLAYER 2  ${totals[1].toFixed(2)}`; $('#finalTitle').textContent = totals[0] === totals[1] ? 'It’s a tie.' : totals[0] > totals[1] ? 'Player 1 wins.' : 'Player 2 wins.' } else { $('#totalScore').textContent = totals[0].toFixed(2) + ' / 50'; $('#finalTitle').textContent = totals[0] >= 45 ? 'Brilliant eye.' : totals[0] >= 38 ? 'Lovely work.' : totals[0] >= 28 ? 'You’ve got a good eye.' : 'Every color gets easier.' } $('#resultList').innerHTML = matchScores.flatMap((list, player) => list.map((item, i) => `<div class="result-item"><span>${gameMode === 'multiplayer' ? `P${player + 1} · ` : ''}${i + 1} / 5</span><i class="mini" style="background:${hsv(item.target.h, item.target.s, item.target.v)}"></i><span class="round-compliment">${compliment(item.points)}</span><span class="round-points">${item.points.toFixed(2)} / 10</span></div>`)).join('') }
+        function toast(text) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = text; document.body.append(el); setTimeout(() => el.remove(), 1800) }
+        function localDay(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+        function readStreak() { try { return JSON.parse(localStorage.getItem('chromaDailyStreak') || '{"days":0,"lastDay":""}') } catch { return { days: 0, lastDay: '' } } }
+        function renderBadges() { const streak = readStreak(); $('#streakSummary').textContent = `${streak.days} day${streak.days === 1 ? '' : 's'} in a row`; document.querySelectorAll('[data-badge]').forEach(badge => { const earned = streak.days >= Number(badge.dataset.badge); badge.classList.toggle('earned', earned); badge.querySelector('b').textContent = earned ? 'EARNED' : 'LOCKED' }) }
+        function recordDailyCompletion() { const today = localDay(new Date()), yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1); const previous = readStreak(); let days = previous.days || 0; if (previous.lastDay !== today) days = previous.lastDay === localDay(yesterday) ? days + 1 : 1; try { localStorage.setItem('chromaDailyStreak', JSON.stringify({ days, lastDay: today })) } catch { } renderBadges() }
+        function backToMenu() { cancelAnimationFrame(timerFrame); phase = ''; show('intro') }
+        const motionCanvas = $('#canvas'); let tiltX = 0, tiltY = 0, wheelVelocity = 0, motionFrame = 0; const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+        function updateMotion() { motionFrame = 0; const x = clamp(tiltX - wheelVelocity * 1.5, -5, 5), y = clamp(tiltY + wheelVelocity * 2, -5, 5); motionCanvas.style.setProperty('--tilt-x', x.toFixed(2) + 'deg'); motionCanvas.style.setProperty('--tilt-y', y.toFixed(2) + 'deg'); wheelVelocity *= .88; if (Math.abs(wheelVelocity) > .025) motionFrame = requestAnimationFrame(updateMotion) }
+        function requestMotion() { if (!motionFrame) motionFrame = requestAnimationFrame(updateMotion) }
+        motionCanvas.addEventListener('pointermove', event => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const bounds = motionCanvas.getBoundingClientRect(); tiltY = ((event.clientX - bounds.left) / bounds.width - .5) * 5; tiltX = (.5 - (event.clientY - bounds.top) / bounds.height) * 4; requestMotion() });
+        motionCanvas.addEventListener('pointerleave', () => { tiltX = 0; tiltY = 0; requestMotion() });
+        window.addEventListener('wheel', event => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; wheelVelocity = clamp(wheelVelocity + clamp(event.deltaY / 350, -1, 1) * 1.6, -2.5, 2.5); requestMotion() }, { passive: true });
+        document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('[data-mode]').forEach(item => { const chosen = item === button; item.classList.toggle('selected', chosen); item.setAttribute('aria-pressed', String(chosen)) }); startGame(button.dataset.mode) }));
+        document.querySelectorAll('[data-difficulty]').forEach(button => button.addEventListener('click', () => { difficulty = button.dataset.difficulty; document.querySelectorAll('[data-difficulty]').forEach(item => { const chosen = item === button; item.classList.toggle('selected', chosen); item.setAttribute('aria-pressed', String(chosen)) }); $('#modeNote').textContent = gameMode === 'multiplayer' ? 'Two players · pass and play' : 'Five colors · ' + durations[difficulty] / 1000 + ' seconds each' }));
+        $('#canvas').addEventListener('click', event => { if (event.target.closest('#canvasBack')) backToMenu() }); $('#dailyBtn').onclick = () => startGame('solo', true); $('#lockBtn').onclick = lockColor; $('#nextBtn').onclick = advance; $('#handoffBtn').onclick = () => { currentPlayer = 2; beginPlayer() }; $('#handoffBack').onclick = backToMenu; $('#resultsBack').onclick = backToMenu; $('#againBtn').onclick = () => startGame(gameMode, dailyRun); $('#shareBtn').onclick = async () => { const text = `CHROMA · ${$('#totalScore').textContent}`; try { await navigator.clipboard.writeText(text); toast('Score copied.') } catch { toast(text) } }; document.querySelectorAll('[data-account]').forEach(button => button.onclick = () => { const dialog = $('#accountDialog'); $('#accountTitle').textContent = button.dataset.account; dialog.showModal() }); $('#closeAccount').onclick = () => $('#accountDialog').close(); $('#accountOk').onclick = () => $('#accountDialog').close(); document.addEventListener('keydown', event => { if (event.key === 'Enter' && phase === 'guess') lockColor() }); renderBadges(); initHalo();
+    </script>
+</body>
+
+</html>
