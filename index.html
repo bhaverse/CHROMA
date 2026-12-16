@@ -414,16 +414,20 @@
         }
 
         .lock {
-            width: 100%;
-            height: 43px;
-            margin-top: 13px;
+            width: 52px;
+            height: 52px;
+            align-self: flex-end;
+            margin: 14px 0 0 auto;
+            display: grid;
+            place-items: center;
             background: #f5f5f5;
             color: #000;
             border: 0;
-            border-radius: 2px;
+            border-radius: 50%;
             font-weight: 800;
-            font-size: 12px;
-            transition: background .15s
+            font-size: 26px;
+            line-height: 1;
+            transition: background .15s, transform .15s
         }
 
         .lock:hover {
@@ -1265,15 +1269,11 @@
             <section class="screen hidden" id="game">
                 <div class="play-layout">
                     <aside class="picker">
-                        <div class="round-head"><span><span id="playerMark"></span> COLOR <strong id="roundNo">1 /
-                                    5</strong></span><span class="round-pips" id="pips"></span></div>
-                        <h2 class="picker-title">Find the color</h2>
-                        <p class="picker-sub">Use the sliders to match what you saw.</p>
-                        <div class="slider-bank">
+<div class="slider-bank">
                             <div class="control">
-                                <div class="control-head"><label for="hue">HUE</label><output id="hueVal">180°</output>
+                                <div class="control-head"><label for="hue">HUE</label><output id="hueVal">350°</output>
                                 </div><input class="range vertical-range hue-range" id="hue" type="range" min="0"
-                                    max="359" value="180" aria-label="Hue">
+                                    max="359" value="350" aria-label="Hue">
                             </div>
                             <div class="control">
                                 <div class="control-head"><label for="sat">SATURATION</label><output
@@ -1287,10 +1287,8 @@
                                     value="50" aria-label="Brightness">
                             </div>
                         </div>
-                        <div class="swatch-preview" id="preview"></div><button class="lock hidden" id="lockBtn">LOCK IN
-                            COLOR</button>
-                        <div class="side-note">TRUST YOUR FIRST IMPRESSION</div>
-                    </aside>
+<button class="lock hidden" id="lockBtn" aria-label="Lock in color" title="Lock in color">→</button>
+</aside>
                     <div class="canvas" id="canvas"></div>
                 </div>
                 <div id="lowerNext" class="lower-next hidden"><button class="primary" id="nextBtn">NEXT COLOR →</button>
@@ -1335,13 +1333,13 @@
         function beginPlayer() { targets = makeTargets(); round = 0; scores = []; show('game'); nextRound() }
         function startGame(selectedMode = gameMode, isDaily = false) { cancelAnimationFrame(timerFrame); gameMode = selectedMode; dailyRun = isDaily; currentPlayer = 1; matchScores = []; beginPlayer() }
         function buildCanvas() { const layout = $('.play-layout'); layout.classList.add('memorizing'); $('#canvas').innerHTML = '<div class="canvas-fill" id="canvasFill"></div><div class="canvas-ui"><button class="back-stage" id="canvasBack">← BACK</button><span id="canvasRound"></span><span id="timerRead" class="timer-read"></span></div><div class="timer-caption" id="timerCaption"></div><div class="timebar" id="timebar"><span id="timeFill"></span></div>' }
-        function nextRound() { cancelAnimationFrame(timerFrame); phase = 'memorize'; buildCanvas(); const target = targets[round], duration = durations[difficulty]; $('#playerMark').textContent = gameMode === 'multiplayer' ? `PLAYER ${currentPlayer} · ` : ''; $('#roundNo').textContent = `${round + 1} / 5`; $('#canvasRound').textContent = `${round + 1} / 5`; $('#pips').innerHTML = targets.map((_, i) => `<i class="pip ${i < round ? 'done' : i === round ? 'active' : ''}"></i>`).join(''); $('#canvasFill').style.background = hsv(target.h, target.s, target.v); $('#timerCaption').textContent = 'seconds to remember'; $('#timerRead').textContent = (duration / 1000).toFixed(1); $('#timeFill').style.transform = 'scaleX(1)'; $('#hue').value = 180; $('#sat').value = 50; $('#bright').value = 50; updateGuess(); $('#lockBtn').classList.add('hidden'); $('#lowerNext').classList.add('hidden'); const start = performance.now(); function tick(now) { const left = Math.max(0, duration - (now - start)); $('#timerRead').textContent = (left / 1000).toFixed(1); $('#timeFill').style.transform = `scaleX(${left / duration})`; if (left > 0) timerFrame = requestAnimationFrame(tick); else startGuess() } timerFrame = requestAnimationFrame(tick) }
+        function nextRound() { cancelAnimationFrame(timerFrame); phase = 'memorize'; buildCanvas(); const target = targets[round], duration = durations[difficulty]; $('#canvasRound').textContent = (gameMode === 'multiplayer' ? 'PLAYER ' + currentPlayer + ' · ' : '') + 'COLOR ' + (round + 1) + ' / 5'; $('#canvasFill').style.background = hsv(target.h, target.s, target.v); $('#timerCaption').textContent = 'seconds to remember'; $('#timerRead').textContent = (duration / 1000).toFixed(1); $('#timeFill').style.transform = 'scaleX(1)'; $('#hue').value = 350; $('#sat').value = 50; $('#bright').value = 50; updateGuess(); $('#lockBtn').classList.add('hidden'); $('#lowerNext').classList.add('hidden'); const start = performance.now(); function tick(now) { const left = Math.max(0, duration - (now - start)); $('#timerRead').textContent = (left / 1000).toFixed(1); $('#timeFill').style.transform = `scaleX(${left / duration})`; if (left > 0) timerFrame = requestAnimationFrame(tick); else startGuess() } timerFrame = requestAnimationFrame(tick) }
         function startGuess() { phase = 'guess'; $('.play-layout').classList.remove('memorizing'); updateGuess(); $('#timerRead').textContent = ''; $('#timerCaption').textContent = 'recreate the color'; $('#timebar').classList.add('hidden'); $('#lockBtn').classList.remove('hidden') }
         function updateGuess() { const h = +$('#hue').value, s = +$('#sat').value, v = +$('#bright').value, color = hsv(h, s, v); $('#preview').style.background = color; const canvasFill = $('#canvasFill'); if (canvasFill && phase === 'guess') canvasFill.style.background = color; $('#hueVal').textContent = h + '°'; $('#satVal').textContent = s + '%'; $('#brightVal').textContent = v + '%'; document.documentElement.style.setProperty('--sat-color', hsv(h, 100, 100)); document.documentElement.style.setProperty('--bright-color', hsv(h, s, 100)) }
         ['hue', 'sat', 'bright'].forEach(id => $('#' + id).addEventListener('input', updateGuess));
         function colorScore(a, b) { let dh = Math.abs(a.h - b.h); dh = Math.min(dh, 360 - dh) / 180; const ds = Math.abs(a.s - b.s) / 100, dv = Math.abs(a.v - b.v) / 100, d = Math.sqrt((dh * .54) ** 2 + (ds * .24) ** 2 + (dv * .48) ** 2); return Math.max(0, 10 * (1 - d / Math.sqrt(.54 ** 2 + .24 ** 2 + .48 ** 2))) }
         function compliment(score) { if (score >= 9.5) return 'Incredible eye.'; if (score >= 8.5) return 'Beautifully matched.'; if (score >= 7) return 'You have a good eye.'; if (score >= 5) return 'Closer than it felt.'; if (score >= 3) return 'You found the right family.'; return 'Good instinct. Keep going.' }
-        function lockColor() { if (phase !== 'guess') return; phase = 'rated'; const target = targets[round], guess = { h: +$('#hue').value, s: +$('#sat').value, v: +$('#bright').value }, points = colorScore(target, guess); scores.push({ target, guess, points }); $('#lockBtn').classList.add('hidden'); const canvas = $('#canvas'); canvas.innerHTML = `<div class="result-split"><div class="result-half" style="background:${hsv(target.h, target.s, target.v)}">TARGET</div><div class="result-half" style="background:${hsv(guess.h, guess.s, guess.v)}">YOUR COLOR</div></div><div class="canvas-ui"><button class="back-stage" id="canvasBack">← BACK</button><span id="canvasRound">${round + 1} / 5</span><span id="timerRead">${points.toFixed(2)} / 10</span></div><div class="round-message"><small>ROUND ${round + 1} · ${points.toFixed(2)} POINTS</small>${compliment(points)}</div>`; $('#lowerNext').classList.remove('hidden'); $('#nextBtn').textContent = round === 4 ? 'SEE YOUR SCORE →' : 'NEXT COLOR →' }
+        function lockColor() { if (phase !== 'guess') return; phase = 'rated'; const target = targets[round], guess = { h: +$('#hue').value, s: +$('#sat').value, v: +$('#bright').value }, points = colorScore(target, guess); scores.push({ target, guess, points }); $('#lockBtn').classList.add('hidden'); const canvas = $('#canvas'); canvas.innerHTML = `<div class="result-split"><div class="result-half" style="background:${hsv(target.h, target.s, target.v)}">TARGET</div><div class="result-half" style="background:${hsv(guess.h, guess.s, guess.v)}">YOUR COLOR</div></div><div class="canvas-ui"><button class="back-stage" id="canvasBack">← BACK</button><span id="canvasRound">${gameMode === 'multiplayer' ? 'PLAYER ' + currentPlayer + ' · ' : ''}COLOR ${round + 1} / 5</span><span id="timerRead">${points.toFixed(2)} / 10</span></div><div class="round-message"><small>ROUND ${round + 1} · ${points.toFixed(2)} POINTS</small>${compliment(points)}</div>`; $('#lowerNext').classList.remove('hidden'); $('#nextBtn').textContent = round === 4 ? 'SEE YOUR SCORE →' : 'NEXT COLOR →' }
         function advance() { if (round < 4) { round++; nextRound(); return } matchScores.push(scores.slice()); if (gameMode === 'multiplayer' && currentPlayer === 1) { show('handoff'); return } finish() }
         function finish() { if (dailyRun) recordDailyCompletion(); show('results'); const totals = matchScores.map(list => list.reduce((sum, item) => sum + item.points, 0)); if (gameMode === 'multiplayer') { $('#totalScore').textContent = `PLAYER 1  ${totals[0].toFixed(2)}   ·   PLAYER 2  ${totals[1].toFixed(2)}`; $('#finalTitle').textContent = totals[0] === totals[1] ? 'It’s a tie.' : totals[0] > totals[1] ? 'Player 1 wins.' : 'Player 2 wins.' } else { $('#totalScore').textContent = totals[0].toFixed(2) + ' / 50'; $('#finalTitle').textContent = totals[0] >= 45 ? 'Brilliant eye.' : totals[0] >= 38 ? 'Lovely work.' : totals[0] >= 28 ? 'You’ve got a good eye.' : 'Every color gets easier.' } $('#resultList').innerHTML = matchScores.flatMap((list, player) => list.map((item, i) => `<div class="result-item"><span>${gameMode === 'multiplayer' ? `P${player + 1} · ` : ''}${i + 1} / 5</span><i class="mini" style="background:${hsv(item.target.h, item.target.s, item.target.v)}"></i><span class="round-compliment">${compliment(item.points)}</span><span class="round-points">${item.points.toFixed(2)} / 10</span></div>`)).join('') }
         function toast(text) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = text; document.body.append(el); setTimeout(() => el.remove(), 1800) }
