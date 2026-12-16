@@ -1379,6 +1379,78 @@ async function api(path, options = {}) { const response = await fetch(path, { cr
         document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('[data-mode]').forEach(item => { const chosen = item === button; item.classList.toggle('selected', chosen); item.setAttribute('aria-pressed', String(chosen)) }); if (button.dataset.mode === 'multiplayer') $('#multiplayerDialog').showModal(); else startGame('solo') }));
         document.querySelectorAll('[data-difficulty]').forEach(button => button.addEventListener('click', () => { difficulty = button.dataset.difficulty; document.querySelectorAll('[data-difficulty]').forEach(item => { const chosen = item === button; item.classList.toggle('selected', chosen); item.setAttribute('aria-pressed', String(chosen)) }); $('#modeNote').textContent = gameMode === 'multiplayer' ? 'Two players · pass and play' : 'Five colors · ' + durations[difficulty] / 1000 + ' seconds each' }));
         $('#canvas').addEventListener('click', event => { if (event.target.closest('#canvasBack')) backToMenu() }); $('#dailyBtn').onclick = () => startGame('solo', true); $('#lockBtn').onclick = lockColor; $('#nextBtn').onclick = advance; $('#handoffBtn').onclick = () => { currentPlayer = 2; beginPlayer() }; $('#handoffBack').onclick = backToMenu; $('#resultsBack').onclick = backToMenu; $('#againBtn').onclick = () => startGame(gameMode, dailyRun, challengeSeed, onlineRoomId); $('#shareBtn').onclick = async () => { const text = `CHROMA · ${$('#totalScore').textContent}`; try { await navigator.clipboard.writeText(text); toast('Score copied.') } catch { toast(text) } }; document.querySelectorAll('[data-account]').forEach(button => button.onclick = () => googleLogin()); $('#closeMultiplayer').onclick = () => $('#multiplayerDialog').close(); $('#createLinkBtn').onclick = createInvite; $('#passPlayBtn').onclick = () => { $('#multiplayerDialog').close(); startGame('multiplayer') }; document.addEventListener('keydown', event => { if (event.key === 'Enter' && phase === 'guess') lockColor() }); renderBadges(); initHalo(); initializeInvite();
+   <dialog id="authDialog" class="account-dialog">
+  <button type="button" class="dialog-close" id="closeAuthDialog" aria-label="Close">×</button>
+  <h2 id="authTitle">Sign in</h2>
+  <p>Saved locally in your browser for your daily streak and scores.</p>
+  <form id="authForm">
+    <input
+      type="text"
+      id="authUsername"
+      placeholder="Enter a nickname"
+      required
+      style="width:100%;padding:10px;margin:8px 0 14px;border:1px solid #444;background:#111;color:#fff;border-radius:3px"
+    />
+    <button type="submit" class="primary" style="width:100%">Continue</button>
+  </form>
+</dialog>
+
+  (() => {
+    const STORAGE_KEY = 'chroma_player';
+    const actionsEl = document.querySelector('.account-actions');
+    const dialog = document.getElementById('authDialog');
+    const closeBtn = document.getElementById('closeAuthDialog');
+    const titleEl = document.getElementById('authTitle');
+    const formEl = document.getElementById('authForm');
+    const inputEl = document.getElementById('authUsername');
+
+    function getUser() {
+      return localStorage.getItem(STORAGE_KEY) || '';
+    }
+
+    function renderHeader() {
+      if (!actionsEl) return;
+      const user = getUser();
+      if (user) {
+        actionsEl.innerHTML = `
+          <span style="font-size:11px;font-weight:700;padding:7px 8px;color:#fff">${user}</span>
+          <button type="button" class="account-button" id="signOutBtn">Log out</button>
+        `;
+        document.getElementById('signOutBtn')?.addEventListener('click', () => {
+          localStorage.removeItem(STORAGE_KEY);
+          renderHeader();
+        });
+      } else {
+        actionsEl.innerHTML = `
+          <button type="button" class="account-button" data-account="Sign in">Sign in</button>
+          <button type="button" class="account-button" data-account="Log in">Log in</button>
+        `;
+      }
+    }
+
+    actionsEl?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-account]');
+      if (!btn || !dialog) return;
+      e.preventDefault();
+      titleEl.textContent = btn.dataset.account;
+      inputEl.value = getUser();
+      dialog.showModal();
+    });
+
+    closeBtn?.addEventListener('click', () => dialog?.close());
+
+    formEl?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = inputEl.value.trim();
+      if (!name) return;
+      localStorage.setItem(STORAGE_KEY, name);
+      dialog.close();
+      renderHeader();
+    });
+
+    renderHeader();
+  })();
+
     </script>
 </body>
 
