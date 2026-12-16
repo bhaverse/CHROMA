@@ -1395,62 +1395,6 @@ async function api(path, options = {}) { const response = await fetch(path, { cr
   </form>
 </dialog>
 
-  (() => {
-    const STORAGE_KEY = 'chroma_player';
-    const actionsEl = document.querySelector('.account-actions');
-    const dialog = document.getElementById('authDialog');
-    const closeBtn = document.getElementById('closeAuthDialog');
-    const titleEl = document.getElementById('authTitle');
-    const formEl = document.getElementById('authForm');
-    const inputEl = document.getElementById('authUsername');
-
-    function getUser() {
-      return localStorage.getItem(STORAGE_KEY) || '';
-    }
-
-    function renderHeader() {
-      if (!actionsEl) return;
-      const user = getUser();
-      if (user) {
-        actionsEl.innerHTML = `
-          <span style="font-size:11px;font-weight:700;padding:7px 8px;color:#fff">${user}</span>
-          <button type="button" class="account-button" id="signOutBtn">Log out</button>
-        `;
-        document.getElementById('signOutBtn')?.addEventListener('click', () => {
-          localStorage.removeItem(STORAGE_KEY);
-          renderHeader();
-        });
-      } else {
-        actionsEl.innerHTML = `
-          <button type="button" class="account-button" data-account="Sign in">Sign in</button>
-          <button type="button" class="account-button" data-account="Log in">Log in</button>
-        `;
-      }
-    }
-
-    actionsEl?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-account]');
-      if (!btn || !dialog) return;
-      e.preventDefault();
-      titleEl.textContent = btn.dataset.account;
-      inputEl.value = getUser();
-      dialog.showModal();
-    });
-
-    closeBtn?.addEventListener('click', () => dialog?.close());
-
-    formEl?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = inputEl.value.trim();
-      if (!name) return;
-      localStorage.setItem(STORAGE_KEY, name);
-      dialog.close();
-      renderHeader();
-    });
-
-    renderHeader();
-  })();
-
     </script>
 </body>
 
