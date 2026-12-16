@@ -1192,7 +1192,8 @@
             }
         }
     #game { max-width: 1240px; margin: 0 auto; }
-    </style>
+    @media(max-width:560px){#game .play-layout{grid-template-columns:minmax(120px,43%) minmax(0,1fr);gap:8px;min-height:0}#game .picker{grid-column:1;grid-row:1;order:initial;display:flex;min-height:0;padding:10px 7px}#game .canvas{grid-column:2;grid-row:1;order:initial;min-height:47vh}#game .picker-title{font-size:13px;margin:12px 0 4px}#game .picker-sub{font-size:10px;margin:0 0 10px}#game .slider-bank{min-height:235px;gap:0;margin:4px 0 10px}#game .vertical-range{height:200px}#game .slider-bank .control-head label{font-size:7px;letter-spacing:0}#game .slider-bank .control-head output{font-size:8px}}
+</style>
 </head>
 
 <body>
